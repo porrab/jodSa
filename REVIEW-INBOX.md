@@ -15,6 +15,40 @@ re-check (qa-lab re-tests `QA-*` items; pm-desk re-reviews the rest).
 
 # OPEN
 
+## [OWNER-API-20261202] Read-only owner API so the fin-desk monthly review can fetch numbers without a browser — 2026-12-02 · from owner, brief by Claude
+
+**Status:** PLANNED, not started. **Do not start before the owner says go.** Step 1 needs a migration, and every migration needs explicit owner authorization in chat.
+
+**Why:** the scheduled task `fin-desk-monthly-review` reads `/accounts`, `/invest` and `/budgets` through the shared
+Chrome. The 2026-12-02 run fetched nothing because Chrome asked for site permission and nobody was there to approve
+it (fin-desk `567ee83`). The owner wants the review to pull the same numbers over HTTP instead.
+
+**Scope (read-only, owner's own data only):**
+- [ ] **API-1 Personal access token.**
+  - Settings gets "สร้าง token สำหรับดึงข้อมูล". The token is shown once, then stored only as a hash; it can be revoked and records `last_used_at`. Scope is fixed to read.
+  - One owner-scoped table with RLS and a new migration `0017_*`. **The migration needs owner authorization.**
+  - Expired, revoked or unknown tokens return 401, with one error shape.
+- [ ] **API-2 Endpoints, all `GET`, `Authorization: Bearer <token>`, JSON, money in integer minor units plus currency:**
+  - `/api/v1/accounts`: each account's balance and the total. The figures must match `/accounts`.
+  - `/api/v1/holdings`: units, value, cost and the valuation source per holding. Use the `getHoldingsTotal` /
+    `PortfolioValuationNotes` path (`lib/invest/portfolio.ts`), so the API cannot drift from the Holdings and Overview tabs. Mixed currencies stay
+    per-currency; never add USD to THB.
+  - `/api/v1/budgets?month=YYYY-MM`: per-category budget, spent amount and the over flag, using the same `lib/budget.ts` functions as the UI.
+  - No write endpoints. No list of users. No service-role read that is not filtered to the token's user.
+- [ ] **API-3 Tests.**
+  - Unit: hash and verify, and revoke.
+  - Production E2E with test users A and B: A's token never returns B's rows; a revoked token gets 401.
+  - Each endpoint's totals equal what the page shows for the same seeded qa-* user.
+- [ ] **API-4 Light abuse guard.** A per-token rate limit, for example 60 requests per minute. The token never appears in logs or error bodies.
+- [ ] **API-5 (Claude, after ship).**
+  - Switch `fin-desk-monthly-review` to call the API, with the token stored outside every repo.
+  - Chrome becomes the fallback.
+  - Also update the task prompt's stale parts: SGOV, the 70/15/15 target, and the bugs that are already closed.
+
+**Out of scope:** writing transactions through the API, third-party access, and OAuth.
+
+---
+
 ## [HOME-BUDGET-20261120] Home budget strip breaks once a budget exists — APPROVED 2026-11-21 with follow-ups HB-6..HB-10 · from owner (phone), triaged by Claude
 
 **Claude re-check 2026-11-21:** HB-1..4 `45ceba6` `a1365c6` `3346322` `05ceb81`, HB-5 `b325aa3`..`e8f4fb7`. tsc 0; vitest
