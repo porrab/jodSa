@@ -21,7 +21,7 @@ re-check (qa-lab re-tests `QA-*` items; pm-desk re-reviews the rest).
 - Gates: tsc 0, vitest 442/34, build 0.
 - Migration 0017 was applied with owner approval in chat on 2026-12-11 via `scripts/apply-0017-approved.cjs`. Its guards held: SQL sha, RLS forced, policies are SELECT/INSERT/UPDATE only, the function is invoker, anon cannot execute, and existing tables, policies and functions are unchanged.
 - `owner-api.spec.ts` passed 2/2 on the production build. Claude fixed the spec's budget-page assertion, which expected decimals where the page shows whole baht.
-- API-5 is pending: the owner creates a token, then Claude installs the new task prompt.
+- API-5 done 2026-12-12.
 
 **Why:** the scheduled task `fin-desk-monthly-review` reads `/accounts`, `/invest` and `/budgets` through the shared
 Chrome. The 2026-12-02 run fetched nothing because Chrome asked for site permission and nobody was there to approve
@@ -44,7 +44,7 @@ it (fin-desk `567ee83`). The owner wants the review to pull the same numbers ove
   - Production E2E with test users A and B: A's token never returns B's rows; a revoked token gets 401.
   - Each endpoint's totals equal what the page shows for the same seeded qa-* user.
 - [x] **API-4 Light abuse guard.** A per-token rate limit, for example 60 requests per minute. The token never appears in logs or error bodies.
-- [ ] **API-5 (Claude, after ship).**
+- [x] **API-5 (Claude, after ship).** Done 2026-12-12: the owner's token file is in place, and all three live endpoints return 200 (accounts: 8 rows; holdings: 9 rows, 2 currency totals; budgets 2026-12: 4 rows). The task prompt was replaced on 2026-12-11; the old one is backed up.
   - Switch `fin-desk-monthly-review` to call the API, with the token stored outside every repo.
   - Chrome becomes the fallback.
   - Also update the task prompt's stale parts: SGOV, the 70/15/15 target, and the bugs that are already closed.
