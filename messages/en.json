@@ -450,11 +450,11 @@
     "emptyHint": "Set a monthly or daily budget and see what's left vs. actual spend",
     "noCategory": "Uncategorized",
     "overBy": "Over by {amount}",
-    "remaining": "{amount} left"
-    ,"bandTitle": "{period} budget"
-    ,"today": "Today"
-    ,"fromAmount": "from {amount}"
-    ,"spentCaption": "Spent {amount}"
+    "remaining": "{amount} left",
+    "bandTitle": "{period} budget",
+    "today": "Today",
+    "fromAmount": "from {amount}",
+    "spentCaption": "Spent {amount}"
   },
   "recurring": {
     "title": "Recurring",
@@ -579,8 +579,8 @@
     "addedToGroup": "Added to group",
     "noMembers": "No transactions in this group yet",
     "noMembersHint": "Tap “Add transaction” to assign transactions to this group",
-    "removedFromGroup": "Removed from group"
-    ,"removeFromGroup": "Remove from group"
+    "removedFromGroup": "Removed from group",
+    "removeFromGroup": "Remove from group"
   },
   "session": {
     "title": "Trips",
@@ -913,7 +913,9 @@
     "logout": "Sign out",
     "exportSummary": "Choose dates",
     "stateOn": "On",
-    "stateOff": "Off"
+    "stateOff": "Off",
+    "apiTokenActiveCount": "{count} active",
+    "apiTokenNone": "None"
   },
   "common": {
     "save": "Save",

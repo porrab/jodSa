@@ -450,11 +450,11 @@
     "emptyHint": "ตั้งงบรายเดือนหรือรายวัน แล้วดูยอดคงเหลือเทียบกับการใช้จริง",
     "noCategory": "ไม่ระบุหมวด",
     "overBy": "เกินงบ {amount}",
-    "remaining": "เหลือ {amount}"
-    ,"bandTitle": "งบ{period}"
-    ,"today": "วันนี้"
-    ,"fromAmount": "จาก {amount}"
-    ,"spentCaption": "ใช้ไป {amount}"
+    "remaining": "เหลือ {amount}",
+    "bandTitle": "งบ{period}",
+    "today": "วันนี้",
+    "fromAmount": "จาก {amount}",
+    "spentCaption": "ใช้ไป {amount}"
   },
   "recurring": {
     "title": "รายการประจำ",
@@ -579,8 +579,8 @@
     "addedToGroup": "เพิ่มเข้ากลุ่มแล้ว",
     "noMembers": "ยังไม่มีรายการในกลุ่มนี้",
     "noMembersHint": "กด “เพิ่มรายการ” เพื่อจัดรายการเข้ากลุ่ม",
-    "removedFromGroup": "นำออกจากกลุ่มแล้ว"
-    ,"removeFromGroup": "นำออกจากกลุ่ม"
+    "removedFromGroup": "นำออกจากกลุ่มแล้ว",
+    "removeFromGroup": "นำออกจากกลุ่ม"
   },
   "session": {
     "title": "ทริป",
@@ -913,7 +913,9 @@
     "logout": "ออกจากระบบ",
     "exportSummary": "เลือกช่วงวันที่",
     "stateOn": "เปิด",
-    "stateOff": "ปิด"
+    "stateOff": "ปิด",
+    "apiTokenActiveCount": "ใช้งาน {count} ตัว",
+    "apiTokenNone": "ไม่มี"
   },
   "common": {
     "save": "บันทึก",

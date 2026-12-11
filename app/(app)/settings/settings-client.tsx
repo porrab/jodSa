@@ -37,6 +37,7 @@ export default function SettingsClient({ email, apiTokens }: { email: string; ap
   const [tokenName, setTokenName] = useState('')
   const [newToken, setNewToken] = useState('')
   const [tokenPending, setTokenPending] = useState(false)
+  const activeTokenCount = apiTokens.filter((token) => !token.revoked_at).length
 
   const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
 
@@ -119,11 +120,10 @@ export default function SettingsClient({ email, apiTokens }: { email: string; ap
           <CsvExport />
           <VisionSettings />
           <PushSettings />
-          <div className="space-y-3 py-4">
-            <div>
-              <p className="font-medium">{t('apiTokenTitle')}</p>
-              <p className="text-sm text-muted-foreground">{t('apiTokenDescription')}</p>
-            </div>
+          <details data-testid="settings-api-tokens" className="py-2">
+            <summary className="min-h-11 cursor-pointer py-2"><span className="font-semibold">{t('apiTokenTitle')}</span><span className="ml-2 text-sm text-muted-foreground">{activeTokenCount > 0 ? t('apiTokenActiveCount', { count: activeTokenCount }) : t('apiTokenNone')}</span></summary>
+            <section className="space-y-3 pb-3">
+            <p className="text-sm text-muted-foreground">{t('apiTokenDescription')}</p>
             <div className="flex gap-2">
               <Input
                 value={tokenName}
@@ -162,7 +162,8 @@ export default function SettingsClient({ email, apiTokens }: { email: string; ap
                 ))}
               </ul>
             )}
-          </div>
+            </section>
+          </details>
           <div className="space-y-2 py-4">
             <p className="text-sm text-muted-foreground">{email}</p>
             <div className="space-y-2 bg-blush p-4">
