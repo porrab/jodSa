@@ -78,8 +78,9 @@ test('OWNER-API API-3 production isolation, revocation, and page parity', async 
     await page.goto('/invest')
     await expect(page.getByText(/3,000\.00/).first()).toBeVisible()
     await page.goto('/budgets')
-    await expect(page.getByText(/500\.00/).first()).toBeVisible()
-    await expect(page.getByText(/100\.00/).first()).toBeVisible()
+    // The budget strip shows whole baht (formatWholeTHB): ฿500 budget, ฿100 spent.
+    await expect(page.getByText(/จาก ฿500\b/).first()).toBeVisible()
+    await expect(page.getByText(/ใช้ไป ฿100\b/).first()).toBeVisible()
 
     const { error: revokeError } = await clientA
       .from('api_tokens')
