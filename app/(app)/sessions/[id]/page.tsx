@@ -43,7 +43,7 @@ export default async function SessionDetailPage({
       : null
     return (
       <TripManageClient
-        session={{ id: session.id, title: session.title, status: session.status }}
+        session={{ id: session.id, title: session.title, status: session.status, created_at: session.created_at }}
         ledger={ledger}
         seed={seed}
         accountsWithQr={(accountsWithQr ?? []).map((a) => ({ id: a.id, name: a.name, bank: a.bank }))}

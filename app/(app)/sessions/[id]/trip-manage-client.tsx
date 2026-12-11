@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Badge } from '@/components/ui/badge'
 import ShareLink from '@/components/share-link'
 import TripClient from '@/app/pay/[token]/trip-client'
-import { setSessionStatus, deleteSession, addTripExpenseAsOwner } from '@/app/actions/sessions'
+import { setSessionStatus, deleteSession, addTripExpenseAsOwner, editTripExpenseSplitAsOwner } from '@/app/actions/sessions'
 import { formatTHB } from '@/lib/money'
 import {
   computeTripDebts,
@@ -33,7 +33,7 @@ type Seed = { participantId: string; participantToken: string; nickname: string 
 export default function TripManageClient({
   session, ledger, seed, accountsWithQr,
 }: {
-  session: { id: string; title: string; status: 'open' | 'closed' }
+  session: { id: string; title: string; status: 'open' | 'closed'; created_at: string }
   ledger: Ledger
   seed: Seed | null
   accountsWithQr: { id: string; name: string; bank: string }[]
@@ -117,11 +117,14 @@ export default function TripManageClient({
       <TripClient
         token={session.id}
         title={session.title}
+        tripCreatedAt={session.created_at}
+        status={session.status}
         ledger={ledger}
         seed={seed}
         embedded
         ownerAccounts={accountsWithQr.map((a) => ({ id: a.id, label: `${a.name} (${a.bank})` }))}
         onOwnerAddExpense={(fd) => addTripExpenseAsOwner(session.id, fd)}
+        onOwnerEditSplit={(expenseId, ids) => editTripExpenseSplitAsOwner(session.id, expenseId, ids)}
       />
 
       <Button variant="outline" onClick={toggleStatus} disabled={busy} className="w-full border-destructive/50 text-destructive hover:bg-destructive/10 hover:text-destructive">

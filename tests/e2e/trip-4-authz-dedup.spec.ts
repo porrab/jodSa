@@ -30,7 +30,7 @@ test.beforeAll(async () => {
   const b = await joinTrip(api, trip.token, 'บี'); expect(b.status).toBe(201); bToken = b.participantToken!
   const c = await joinTrip(api, trip.token, 'ซี'); expect(c.status).toBe(201); cToken = c.participantToken!
   // Owner A (seeded participant) FRONTS the expense → A is the payer/confirmer.
-  const e = await addExpense(api, trip.token, trip.ownerParticipantToken, { title: 'ค่าที่พัก', amountSatang: 120000, split: 3 })
+  const e = await addExpense(api, trip.token, trip.ownerParticipantToken, { title: 'ค่าที่พัก', amountSatang: 120000, participantIds: [trip.ownerParticipantId, b.participantId!, c.participantId!] })
   expect(e.status).toBe(201); expenseId = e.expenseId!
   await api.dispose()
 })

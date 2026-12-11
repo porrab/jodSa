@@ -50,7 +50,8 @@ test('TRIP-3 add expense + QR; others see equal split + the QR; object lands in 
   const sheet = guestA.getByRole('dialog')
   await sheet.getByLabel('ชื่อรายการ').fill('ค่าอาหาร')
   await sheet.getByLabel('ยอดที่จ่ายไป (บาท)').fill('900')
-  await sheet.getByLabel('หารกี่คน').fill('3')
+  await expect(sheet.getByRole('checkbox')).toHaveCount(3)
+  for (const checkbox of await sheet.getByRole('checkbox').all()) await expect(checkbox).toBeChecked()
   await sheet.locator('input[type="file"]').setInputFiles(QR_IMAGE)
   await guestA.getByRole('button', { name: 'บันทึกรายการ' }).click()
   await expect(guestA.getByText('เพิ่มรายการแล้ว')).toBeVisible()
@@ -60,7 +61,7 @@ test('TRIP-3 add expense + QR; others see equal split + the QR; object lands in 
   await expect(guestB.getByText('จ่ายโดย เอ')).toBeVisible()
   await expect(guestB.getByText('฿900.00')).toBeVisible()
   await expect(guestB.getByText('คนละ ฿300.00')).toBeVisible()
-  await expect(guestB.getByText('คุณต้องจ่าย ฿300.00')).toBeVisible()
+  await expect(guestB.getByText('คุณต้องจ่ายอีก ฿300.00')).toBeVisible()
 
   // The pay sheet shows the uploaded QR (signed URL).
   await guestB.getByRole('button', { name: 'จ่าย / ส่งสลิป' }).click()

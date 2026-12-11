@@ -3,8 +3,9 @@
 import { revalidatePath } from 'next/cache'
 import { nanoid } from 'nanoid'
 import { createClient } from '@/lib/supabase/server'
-import { sessionSchema, guestSlipSchema } from '@/lib/validators/session'
+import { sessionSchema, guestSlipSchema, tripExpenseSchema, splitParticipantIdsSchema } from '@/lib/validators/session'
 import { uploadTripQr, copyAccountQrToTrip, TRIP_QR_MAX_BYTES } from '@/lib/trip-storage'
+import { validateTripSharers } from '@/lib/trip-server'
 
 export async function createSession(_prev: { error: string }, formData: FormData) {
   const supabase = await createClient()
@@ -81,17 +82,23 @@ export async function addTripExpenseAsOwner(
   const { data: { user } } = await supabase.auth.getUser()
   if (!user) return { error: 'Not authenticated' }
 
-  const title = ((formData.get('title') as string) ?? '').trim()
-  const total = Number(formData.get('total_amount_satang'))
-  const splitAmong = Number(formData.get('split_among'))
-  if (!title) return { error: 'กรุณาใส่ชื่อรายการ' }
-  if (!Number.isInteger(total) || total <= 0) return { error: 'จำนวนเงินไม่ถูกต้อง' }
-  if (!Number.isInteger(splitAmong) || splitAmong < 1) return { error: 'จำนวนคนไม่ถูกต้อง' }
+  const parsed = tripExpenseSchema.omit({ participant_token: true }).safeParse({
+    title: formData.get('title'),
+    total_amount_satang: Number(formData.get('total_amount_satang')),
+    split_participant_ids: formData.getAll('split_participant_ids'),
+  })
+  if (!parsed.success) return { error: parsed.error.errors[0].message }
+  const { title, total_amount_satang: total, split_participant_ids: ids } = parsed.data
+  const { data: session } = await supabase.from('payment_sessions').select('id')
+    .eq('id', sessionId).eq('owner', user.id).eq('type', 'trip').eq('status', 'open').maybeSingle()
+  if (!session) return { error: 'Session is closed or does not exist' }
 
   const { data: me } = await supabase
     .from('session_participants').select('id')
     .eq('session_id', sessionId).eq('user_id', user.id).maybeSingle()
   if (!me) return { error: 'ไม่พบผู้เข้าร่วม' }
+  const invalid = await validateTripSharers(supabase, sessionId, ids)
+  if (invalid) return { error: invalid.error }
 
   const expenseId = crypto.randomUUID()
   let qrPath: string | null = null
@@ -125,11 +132,41 @@ export async function addTripExpenseAsOwner(
     payer_participant_id: me.id,
     title,
     total_amount_satang: total,
-    split_among: splitAmong,
+    split_among: ids.length,
+    split_participant_ids: ids,
     qr_image_path: qrPath,
   })
   if (error) return { error: error.message }
 
+  revalidatePath(`/sessions/${sessionId}`)
+  return { error: '' }
+}
+
+export async function editTripExpenseSplitAsOwner(
+  sessionId: string,
+  expenseId: string,
+  participantIds: string[],
+): Promise<{ error: string }> {
+  const parsed = splitParticipantIdsSchema.safeParse(participantIds)
+  if (!parsed.success) return { error: parsed.error.errors[0].message }
+  const supabase = await createClient()
+  const { data: { user } } = await supabase.auth.getUser()
+  if (!user) return { error: 'Not authenticated' }
+  const { data: session } = await supabase.from('payment_sessions').select('id')
+    .eq('id', sessionId).eq('owner', user.id).eq('type', 'trip').eq('status', 'open').maybeSingle()
+  if (!session) return { error: 'Session is closed or does not exist' }
+  const { data: me } = await supabase.from('session_participants').select('id')
+    .eq('session_id', sessionId).eq('user_id', user.id).maybeSingle()
+  if (!me) return { error: 'Not a participant' }
+  const { data: expense } = await supabase.from('session_expenses').select('id')
+    .eq('id', expenseId).eq('session_id', sessionId).eq('payer_participant_id', me.id).maybeSingle()
+  if (!expense) return { error: 'Not the payer' }
+  const invalid = await validateTripSharers(supabase, sessionId, parsed.data)
+  if (invalid) return { error: invalid.error }
+  const { error } = await supabase.from('session_expenses')
+    .update({ split_participant_ids: parsed.data, split_among: parsed.data.length })
+    .eq('id', expenseId).eq('session_id', sessionId).eq('payer_participant_id', me.id)
+  if (error) return { error: error.message }
   revalidatePath(`/sessions/${sessionId}`)
   return { error: '' }
 }

@@ -28,7 +28,8 @@ test.beforeAll(async () => {
 
   const api = await apiCtx('198.51.100.30')
   const b = await joinTrip(api, trip.token, 'บี'); expect(b.status).toBe(201); bToken = b.participantToken!
-  const e = await addExpense(api, trip.token, bToken, { title: 'ค่าน้ำมัน', amountSatang: 60000, split: 3 })
+  const c = await joinTrip(api, trip.token, 'ซี'); expect(c.status).toBe(201)
+  const e = await addExpense(api, trip.token, bToken, { title: 'ค่าน้ำมัน', amountSatang: 60000, participantIds: [trip.ownerParticipantId, b.participantId!, c.participantId!] })
   expect(e.status).toBe(201); bExpenseId = e.expenseId!
   await api.dispose()
 })
@@ -55,7 +56,8 @@ test('TRIP-5 owner acts in-app (add / send / confirm) then close-gates anon, reo
   const sheet = page.getByRole('dialog')
   await sheet.getByLabel('ชื่อรายการ').fill('ค่าทางด่วน')
   await sheet.getByLabel('ยอดที่จ่ายไป (บาท)').fill('300')
-  await sheet.getByLabel('หารกี่คน').fill('3')
+  await expect(sheet.getByRole('checkbox')).toHaveCount(3)
+  for (const checkbox of await sheet.getByRole('checkbox').all()) await expect(checkbox).toBeChecked()
   await page.getByRole('button', { name: 'บันทึกรายการ' }).click()
   await expect(page.getByText('เพิ่มรายการแล้ว')).toBeVisible()
 
@@ -82,7 +84,7 @@ test('TRIP-5 owner acts in-app (add / send / confirm) then close-gates anon, reo
   await expect(slipSheet.getByLabel('จำนวนเงิน (บาท)')).toHaveValue('200.00') // 600/3
   await slipSheet.getByLabel('วันเวลาที่โอน').fill('2026-06-19T12:30')
   await page.getByRole('button', { name: 'ส่งสลิป' }).click()
-  await expect(page.getByText('ส่งสลิปแล้ว')).toBeVisible()
+  await expect(page.getByText('ส่งสลิปแล้ว', { exact: true })).toBeVisible()
 
   // Close gates all anon writes (M9/J5: trip close → "ปิดทริป"). Wait for the
   // status to flip IN-PLACE (setSessionStatus revalidates) before the API checks,
@@ -96,7 +98,7 @@ test('TRIP-5 owner acts in-app (add / send / confirm) then close-gates anon, reo
   await expect(page.getByText('ปิดแล้ว', { exact: true })).toBeVisible()
   const closedApi = await apiCtx('198.51.100.32')
   expect((await joinTrip(closedApi, trip.token, 'สาย')).status, 'join closed').toBe(403)
-  expect((await addExpense(closedApi, trip.token, bToken, { title: 'x', amountSatang: 100, split: 2 })).status, 'expense closed').toBe(403)
+  expect((await addExpense(closedApi, trip.token, bToken, { title: 'x', amountSatang: 100, participantIds: [trip.ownerParticipantId] })).status, 'expense closed').toBe(403)
   expect(await sendTripSlip(closedApi, trip.token, { participantToken: bToken, expenseId: bExpenseId, amountSatang: 100, refCode: null }), 'slip closed').toBe(403)
   await closedApi.dispose()
 

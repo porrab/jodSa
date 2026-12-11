@@ -301,6 +301,7 @@ export interface Database {
           title: string
           total_amount_satang: number
           split_among: number
+          split_participant_ids: string[] | null
           qr_image_path: string | null
           created_at: string
         }
@@ -311,6 +312,7 @@ export interface Database {
           title: string
           total_amount_satang: number
           split_among: number
+          split_participant_ids?: string[] | null
           qr_image_path?: string | null
           created_at?: string
         }
@@ -318,6 +320,7 @@ export interface Database {
           title?: string
           total_amount_satang?: number
           split_among?: number
+          split_participant_ids?: string[] | null
           qr_image_path?: string | null
         }
         Relationships: []

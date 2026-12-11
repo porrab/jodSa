@@ -49,7 +49,7 @@ test.beforeAll(async () => {
   const b = await joinTrip(api, trip.token, 'บี'); expect(b.status).toBe(201); bToken = b.participantToken!
   const c = await joinTrip(api, trip.token, 'ซี'); expect(c.status).toBe(201); cToken = c.participantToken!
   // Bill 2: paid by บี (Bill 1 is created through the owner UI in the test).
-  const e2 = await addExpense(api, trip.token, bToken, { title: 'ค่าที่พัก', amountSatang: 60000, split: 3 })
+  const e2 = await addExpense(api, trip.token, bToken, { title: 'ค่าที่พัก', amountSatang: 60000, participantIds: [trip.ownerParticipantId, b.participantId!, c.participantId!] })
   expect(e2.status).toBe(201)
   await api.dispose()
 })
@@ -91,7 +91,8 @@ test('M9-trip owner: 3 members, จดบิล, ledger correct, settle+mark-pai
   await expect(sheet).toBeVisible()
   await sheet.getByLabel('ชื่อรายการ').fill('ค่าอาหาร')
   await sheet.getByLabel('ยอดที่จ่ายไป (บาท)').fill('900')
-  await sheet.getByLabel('หารกี่คน').fill('3')
+  await expect(sheet.getByRole('checkbox')).toHaveCount(3)
+  for (const checkbox of await sheet.getByRole('checkbox').all()) await expect(checkbox).toBeChecked()
   await sheet.getByRole('button', { name: 'บันทึกรายการ' }).click()
   await expect(page.getByText('เพิ่มรายการแล้ว')).toBeVisible()
 

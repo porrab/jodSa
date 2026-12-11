@@ -1,9 +1,7 @@
 // Trip-session ledger math. Money is integer satang throughout (lib/money.ts).
 //
-// Phase-1 split is EQUAL: an expense's per-head share is total / split_among,
-// where split_among is a headcount snapshot taken at expense creation (editable).
-// The payer keeps their own share and does NOT owe themselves; every OTHER
-// participant owes one per-head share. Per-receipt unequal splits are Phase 2.
+// Splits are equal among explicit participants. NULL preserves the legacy
+// headcount behavior; the payer never owes themselves in either mode.
 
 export type Participant = { id: string; nickname: string; is_owner: boolean }
 
@@ -13,6 +11,7 @@ export type Expense = {
   title: string
   total_amount_satang: number
   split_among: number
+  split_participant_ids: string[] | null
 }
 
 export type Slip = {
@@ -23,15 +22,49 @@ export type Slip = {
   confirmed: boolean
 }
 
-export function perHead(expense: Pick<Expense, 'total_amount_satang' | 'split_among'>): number {
-  return Math.round(expense.total_amount_satang / expense.split_among)
+export function perHead(expense: Pick<Expense, 'total_amount_satang' | 'split_among'> & Partial<Pick<Expense, 'split_participant_ids'>>): number {
+  const count = expense.split_participant_ids?.length ?? expense.split_among
+  return count > 0 ? Math.round(expense.total_amount_satang / count) : 0
+}
+
+export function sharersOf(expense: Expense, participants: Participant[]): Participant[] {
+  const ids = expense.split_participant_ids
+  return ids === null
+    ? participants
+    : participants.filter((p) => ids.includes(p.id))
+}
+
+/** Bound payments to one debtor and bill; overpayments cannot settle other bills. */
+export function expenseSettlement(expense: Expense, participantId: string, slips: Slip[]) {
+  const payments = slips.filter((s) => s.expense_id === expense.id && s.payer_participant_id === participantId)
+  const paid = Math.min(perHead(expense), payments.filter((s) => s.confirmed).reduce((sum, s) => sum + s.amount_satang, 0))
+  return {
+    paid,
+    remaining: Math.max(0, perHead(expense) - paid),
+    pending: payments.some((s) => !s.confirmed),
+  }
+}
+
+export function expensePaymentState(expense: Expense, participants: Participant[], participantId: string, slips: Slip[]) {
+  const settlement = expenseSettlement(expense, participantId, slips)
+  const included = sharersOf(expense, participants).some((p) => p.id === participantId)
+  // Settled wins over a stray unconfirmed duplicate; pending only matters while something remains.
+  const status = !included ? 'excluded' : settlement.remaining === 0 ? 'settled' : settlement.pending ? 'pending' : 'owes'
+  return { ...settlement, status }
+}
+
+export function tripSlipWarnings(amount: number | null, remaining: number, paidAt: string, tripCreatedAt: string) {
+  return {
+    amountMismatch: amount !== null && amount !== remaining,
+    oldSlip: Date.parse(paidAt) < Date.parse(tripCreatedAt) - 86_400_000,
+  }
 }
 
 /**
  * Per-participant settlement summary across a whole trip.
  * - `owes`: total per-head shares the participant must pay (expenses they didn't front).
- * - `paid`: confirmed slips they've sent toward those shares.
- * - `owedToThem`: shares others owe on the expenses THIS participant fronted.
+ * - `paid`: confirmed payments toward those shares, capped per bill and debtor.
+ * - `owedToThem`: remaining shares others owe on bills THIS participant fronted.
  * Returns a map keyed by participant id.
  */
 export function computeTripLedger(
@@ -45,18 +78,13 @@ export function computeTripLedger(
   for (const e of expenses) {
     const share = perHead(e)
     const payer = summary.get(e.payer_participant_id)
-    for (const p of participants) {
+    for (const p of sharersOf(e, participants)) {
       if (p.id === e.payer_participant_id) continue
+      const settlement = expenseSettlement(e, p.id, slips)
       const s = summary.get(p.id)
-      if (s) s.owes += share
-      if (payer) payer.owedToThem += share
+      if (s) { s.owes += share; s.paid += settlement.paid }
+      if (payer) payer.owedToThem += settlement.remaining
     }
-  }
-
-  for (const slip of slips) {
-    if (!slip.confirmed || !slip.payer_participant_id) continue
-    const s = summary.get(slip.payer_participant_id)
-    if (s) s.paid += slip.amount_satang
   }
 
   return summary
@@ -79,13 +107,9 @@ export function computeTripDebts(
   const debts = new Map<string, number>() // key: `${fromId}>${toId}`
 
   for (const e of expenses) {
-    const share = perHead(e)
-    for (const p of participants) {
+    for (const p of sharersOf(e, participants)) {
       if (p.id === e.payer_participant_id) continue
-      const paidTowardThis = slips
-        .filter((s) => s.confirmed && s.expense_id === e.id && s.payer_participant_id === p.id)
-        .reduce((sum, s) => sum + s.amount_satang, 0)
-      const remaining = Math.max(0, share - paidTowardThis)
+      const { remaining } = expenseSettlement(e, p.id, slips)
       if (remaining <= 0) continue
       const key = `${p.id}>${e.payer_participant_id}`
       debts.set(key, (debts.get(key) ?? 0) + remaining)

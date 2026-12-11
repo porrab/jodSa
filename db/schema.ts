@@ -139,6 +139,7 @@ export const sessionExpenses = pgTable('session_expenses', {
   title: text('title').notNull(),
   totalAmountSatang: integer('total_amount_satang').notNull(),
   splitAmong: integer('split_among').notNull(),
+  splitParticipantIds: uuid('split_participant_ids').array(),
   qrImagePath: text('qr_image_path'),
   createdAt: timestamp('created_at', { withTimezone: true }).defaultNow().notNull(),
 })

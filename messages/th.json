@@ -15,6 +15,8 @@
     "logout": "ออกจากระบบ"
   },
   "quickAdd": {
+    "invest": "ลงทุน",
+    "divest": "ถอนจากพอร์ต",
     "title": "บันทึกรายการ",
     "description": "กรอกข้อมูลรายการ",
     "amountLabel": "จำนวนเงิน",
@@ -660,6 +662,17 @@
     "recordedSummary": "ยอดจากสลิป · ไม่ได้เช็กกับธนาคาร"
   },
   "trip": {
+    "sharedBy": "ใครหารรายการนี้",
+    "sharedByHint": "เลือกอย่างน้อย 1 คน ถ้าเป็นรายการส่วนตัวให้เลือกเฉพาะตัวเอง",
+    "editSplit": "แก้ไขคนหาร",
+    "saveSplit": "บันทึกคนหาร",
+    "splitEdited": "แก้ไขคนหารแล้ว",
+    "splitEditFailed": "แก้ไขคนหารไม่สำเร็จ",
+    "notInSplit": "ไม่ได้หารรายการนี้",
+    "pendingConfirmation": "ส่งสลิปแล้ว รอยืนยัน",
+    "youOweRemaining": "คุณต้องจ่ายอีก {amount}",
+    "slipAmountMismatch": "ยอดไม่ตรงกับส่วนที่ต้องจ่าย ({amount})",
+    "slipBeforeTrip": "สลิปนี้เก่ากว่าวันที่เริ่มทริป",
     "brand": "JodSa — ทริปหารกัน",
     "notFound": "ไม่พบทริปนี้",
     "notFoundHint": "ลิงก์อาจไม่ถูกต้อง หรือเจ้าของปิดทริปแล้ว",

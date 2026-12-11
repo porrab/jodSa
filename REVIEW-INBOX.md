@@ -15,6 +15,19 @@ re-check (qa-lab re-tests `QA-*` items; pm-desk re-reviews the rest).
 
 # OPEN
 
+## [TRIP-FIX-20261212] Trip ledger fixes + selective split — awaiting independent review, 2026-12-12
+**From:** owner via Claude (rehearsal + 10-case audit) · **Status:** SHIPPED to `main` locally, NOT pushed · **Migration 0018 applied** (owner approved in chat 2026-12-12; `scripts/apply-0018-approved.cjs`, sql sha `dfd56ab8…4892`, existing rows untouched, policies unchanged).
+Codex (gpt-5.6-sol via Invoke-Delegate) wrote the code; Claude reviewed, changed one status-order line in `lib/trip.ts` (settled wins over a stray pending duplicate), fixed the `trip-5-owner` toast selector, applied 0018, and committed.
+- [x] **TRIP-FIX-1** ledger: `sharersOf` + `expenseSettlement` shared by `computeTripLedger`/`computeTripDebts`; `owedToThem` now subtracts confirmed slips (case A). NULL `split_participant_ids` = legacy behaviour.
+- [x] **TRIP-FIX-2** per-bill status: excluded / pending / owes remainder / settled (cases D, F).
+- [x] **TRIP-FIX-3** pick who shares when adding a bill (anon route + owner action, server-validated ids) (cases B, G).
+- [x] **TRIP-FIX-4** payer edits who shares after creation — `PATCH /api/sessions/[token]/expenses/[id]`, rate-limited (case C, late joiner).
+- [x] **TRIP-FIX-5** soft warnings: amount ≠ remaining share; slip older than trip start − 1 day.
+- [x] **TRIP-FIX-6** unit cases A–J in `tests/unit/trip.test.ts`; E2E `tests/e2e/trip-8-selective-split.spec.ts`; post-mortem `docs/postmortems/2026-12-12-trip-ledger.md`.
+- **Evidence (Claude, this session):** raw tsc 0; vitest 483 passed / 34 skipped; prod-build E2E trip-1..8 + m9-trip + m4-guest-pay + m3-groups + ux-sessions-copy 22/22 (trip-5 after the selector fix); phone-viewport rehearsal with real corpus slips (screens kept outside the repo).
+- **Not verified:** real phones, LINE in-app browser, iOS photo picker — owner to run a ฿1 trip with friends. The live Vercel site still runs the old code until push; it keeps writing NULL (legacy) rows, which the new code reads unchanged.
+- **Open question for review:** a member who is in no bill sees "จ่ายครบแล้ว 🎉"; overpayment beyond a share is capped silently (unchanged from before).
+
 ## [OWNER-API-20261202] Read-only owner API so the fin-desk monthly review can fetch numbers without a browser — 2026-12-02 · from owner, brief by Claude
 
 **Status:** API-1..4 SHIPPED 2026-12-11. Codex (gpt-5.6-sol via Invoke-Delegate) wrote `05c6229`; Claude reviewed it.

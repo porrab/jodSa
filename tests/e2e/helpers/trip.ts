@@ -101,15 +101,14 @@ export async function addExpense(
   api: APIRequestContext,
   token: string,
   participantToken: string,
-  opts: { title: string; amountSatang: number; split: number; qr?: { name: string; mimeType: string; buffer: Buffer } },
+  opts: { title: string; amountSatang: number; participantIds: string[]; qr?: { name: string; mimeType: string; buffer: Buffer } },
 ) {
-  const multipart: Record<string, string | { name: string; mimeType: string; buffer: Buffer }> = {
-    participant_token: participantToken,
-    title: opts.title,
-    total_amount_satang: String(opts.amountSatang),
-    split_among: String(opts.split),
-  }
-  if (opts.qr) multipart.qr = opts.qr
+  const multipart = new FormData()
+  multipart.set('participant_token', participantToken)
+  multipart.set('title', opts.title)
+  multipart.set('total_amount_satang', String(opts.amountSatang))
+  opts.participantIds.forEach((id) => multipart.append('split_participant_ids', id))
+  if (opts.qr) multipart.set('qr', new Blob([new Uint8Array(opts.qr.buffer)], { type: opts.qr.mimeType }), opts.qr.name)
   const res = await api.post(`/api/sessions/${token}/expenses`, { multipart })
   const body = res.status() === 201 ? await res.json() : null
   return { status: res.status(), expenseId: body?.expenseId as string | undefined }

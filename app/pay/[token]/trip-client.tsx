@@ -22,7 +22,7 @@ import { RequiredMark } from '@/components/ui/required-mark'
 import { cn } from '@/lib/utils'
 import { formatTHB, parseInputToSatang } from '@/lib/money'
 import {
-  computeTripLedger, perHead,
+  computeTripLedger, perHead, sharersOf, expensePaymentState, tripSlipWarnings,
   type Participant as TripParticipant,
   type Expense as TripExpense,
   type Slip as TripSlip,
@@ -113,12 +113,33 @@ function JoinForm({ token, onJoined }: { token: string; onJoined: (s: Stored) =>
 }
 
 // ── Add expense ─────────────────────────────────────────────────────────────
+function SharerPicker({ participants, selected, onChange }: {
+  participants: TripParticipant[]
+  selected: string[]
+  onChange: (ids: string[]) => void
+}) {
+  const t = useTranslations('trip')
+  return (
+    <fieldset className="space-y-2">
+      <legend className="text-sm font-medium">{t('sharedBy')} <RequiredMark /></legend>
+      <p className="text-sm text-muted-foreground">{t('sharedByHint')}</p>
+      {participants.map((p) => (
+        <label key={p.id} className="flex min-h-10 items-center gap-2 text-sm">
+          <input type="checkbox" checked={selected.includes(p.id)}
+            onChange={(e) => onChange(e.target.checked ? [...selected, p.id] : selected.filter((id) => id !== p.id))} />
+          {p.nickname}
+        </label>
+      ))}
+    </fieldset>
+  )
+}
+
 function AddExpenseSheet({
-  token, participantToken, defaultSplit, onDone, ownerAccounts, onOwnerAddExpense,
+  token, participantToken, participants, onDone, ownerAccounts, onOwnerAddExpense,
 }: {
   token: string
   participantToken: string
-  defaultSplit: number
+  participants: TripParticipant[]
   onDone: () => void
   // Owner mode (in-app): when present, submit goes through the authenticated
   // server action and the owner may reuse a saved account QR instead of uploading.
@@ -133,7 +154,7 @@ function AddExpenseSheet({
   const [open, setOpen] = useState(false)
   const [title, setTitle] = useState('')
   const [amount, setAmount] = useState('')
-  const [split, setSplit] = useState(String(defaultSplit))
+  const [selected, setSelected] = useState(participants.map((p) => p.id))
   const [file, setFile] = useState<File | null>(null)
   // QR source (owner mode only): reuse a saved account QR vs upload a new image.
   const [qrSource, setQrSource] = useState<'saved' | 'upload'>(hasSaved ? 'saved' : 'upload')
@@ -141,22 +162,21 @@ function AddExpenseSheet({
   const [busy, setBusy] = useState(false)
 
   function reset() {
-    setTitle(''); setAmount(''); setSplit(String(defaultSplit)); setFile(null)
+    setTitle(''); setAmount(''); setSelected(participants.map((p) => p.id)); setFile(null)
     setQrSource(hasSaved ? 'saved' : 'upload'); setAccountId(savedAccounts[0]?.id ?? '')
   }
 
   async function submit() {
     const satang = parseInputToSatang(amount)
-    const splitN = Number(split)
     if (!title.trim()) { toast.error(t('expenseFailed')); return }
     if (satang === null || satang <= 0) { toast.error(t('expenseFailed')); return }
-    if (!Number.isInteger(splitN) || splitN < 1) { toast.error(t('expenseFailed')); return }
+    if (!selected.length || selected.length > 99) { toast.error(t('expenseFailed')); return }
     setBusy(true)
     try {
       const fd = new FormData()
       fd.set('title', title.trim())
       fd.set('total_amount_satang', String(satang))
-      fd.set('split_among', String(splitN))
+      selected.forEach((id) => fd.append('split_participant_ids', id))
 
       if (ownerMode) {
         if (qrSource === 'saved' && accountId) fd.set('qr_account_id', accountId)
@@ -182,7 +202,7 @@ function AddExpenseSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset() }}>
+    <Sheet open={open} onOpenChange={(o) => { reset(); setOpen(o) }}>
       <SheetTrigger asChild>
         <Button size="sm"><Plus className="size-4 mr-1" />{t('addExpense')}</Button>
       </SheetTrigger>
@@ -192,16 +212,13 @@ function AddExpenseSheet({
           <Label htmlFor="exp-title">{t('expenseName')} <RequiredMark /></Label>
           <Input id="exp-title" value={title} onChange={(e) => setTitle(e.target.value)} placeholder={t('expenseNamePlaceholder')} />
         </div>
-        <div className="grid grid-cols-2 gap-3">
+        <div>
           <div className="space-y-1.5">
             <Label htmlFor="exp-amount">{t('total')} <RequiredMark /></Label>
             <Input id="exp-amount" type="text" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} />
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="exp-split">{t('splitAmong')} <RequiredMark /></Label>
-            <Input id="exp-split" type="number" min={1} max={99} value={split} onChange={(e) => setSplit(e.target.value)} />
-          </div>
         </div>
+        <SharerPicker participants={participants} selected={selected} onChange={setSelected} />
         <div className="space-y-1.5">
           <Label>{t('qrLabel')}</Label>
           <p className="text-sm text-muted-foreground">{t('qrHint')}</p>
@@ -246,8 +263,59 @@ function AddExpenseSheet({
             </label>
           )}
         </div>
-        <Button className="w-full" onClick={submit} disabled={busy}>
+        <Button className="w-full" onClick={submit} disabled={busy || !selected.length || selected.length > 99}>
           {busy ? t('savingExpense') : t('saveExpense')}
+        </Button>
+      </SheetContent>
+    </Sheet>
+  )
+}
+
+function EditSplitSheet({ token, participantToken, expense, participants, onDone, onOwnerEditSplit }: {
+  token: string
+  participantToken: string
+  expense: TripExpense
+  participants: TripParticipant[]
+  onDone: () => void
+  onOwnerEditSplit?: (expenseId: string, ids: string[]) => Promise<{ error: string }>
+}) {
+  const t = useTranslations('trip')
+  const [open, setOpen] = useState(false)
+  const [selected, setSelected] = useState(sharersOf(expense, participants).map((p) => p.id))
+  const [busy, setBusy] = useState(false)
+
+  async function submit() {
+    if (!selected.length || selected.length > 99) return
+    setBusy(true)
+    try {
+      if (onOwnerEditSplit) {
+        const result = await onOwnerEditSplit(expense.id, selected)
+        if (result.error) { toast.error(t('splitEditFailed')); return }
+      } else {
+        const res = await fetch(`/api/sessions/${token}/expenses/${expense.id}`, {
+          method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ participant_token: participantToken, split_participant_ids: selected }),
+        })
+        if (!res.ok) { toast.error(t('splitEditFailed')); return }
+      }
+      setOpen(false)
+      toast.success(t('splitEdited'))
+      onDone()
+    } catch {
+      toast.error(t('splitEditFailed'))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <Sheet open={open} onOpenChange={(o) => { setSelected(sharersOf(expense, participants).map((p) => p.id)); setOpen(o) }}>
+      <SheetTrigger asChild><Button size="sm" variant="outline">{t('editSplit')}</Button></SheetTrigger>
+      <SheetContent side="bottom" className="max-h-[88vh] space-y-4 overflow-y-auto px-4 pb-8">
+        <SheetHeader><SheetTitle>{t('editSplit')}: {expense.title}</SheetTitle></SheetHeader>
+        <SharerPicker participants={participants} selected={selected} onChange={setSelected} />
+        <Button className="w-full" onClick={submit} disabled={busy || !selected.length || selected.length > 99}>
+          {busy ? t('savingExpense') : t('saveSplit')}
         </Button>
       </SheetContent>
     </Sheet>
@@ -256,13 +324,14 @@ function AddExpenseSheet({
 
 // ── Send slip toward an expense ───────────────────────────────────────────────
 function SendSlipSheet({
-  token, participantToken, expense, qrUrl, defaultAmountSatang, onDone,
+  token, participantToken, expense, qrUrl, defaultAmountSatang, tripCreatedAt, onDone,
 }: {
   token: string
   participantToken: string
   expense: TripExpense
   qrUrl: string | null
   defaultAmountSatang: number
+  tripCreatedAt: string
   onDone: () => void
 }) {
   const t = useTranslations('trip')
@@ -275,6 +344,8 @@ function SendSlipSheet({
   const [paidAt, setPaidAt] = useState('')
   const [refCode, setRefCode] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+
+  const warnings = tripSlipWarnings(parseInputToSatang(amount), defaultAmountSatang, `${paidAt}:00+07:00`, tripCreatedAt)
 
   function reset() {
     setMode('upload'); setParsing(false); setProgress({ stage: 'start', percent: 0 })
@@ -328,7 +399,7 @@ function SendSlipSheet({
   }
 
   return (
-    <Sheet open={open} onOpenChange={(o) => { setOpen(o); if (!o) reset() }}>
+    <Sheet open={open} onOpenChange={(o) => { reset(); setOpen(o) }}>
       <SheetTrigger asChild>
         <Button size="sm" variant="outline" className="w-full">{t('payThis')}</Button>
       </SheetTrigger>
@@ -389,6 +460,8 @@ function SendSlipSheet({
           <Label htmlFor="slip-paid-at">{t('paidAt')} <RequiredMark /></Label>
           <Input id="slip-paid-at" type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} />
         </div>
+        {warnings.amountMismatch && <p role="status" className="text-sm text-expense">{t('slipAmountMismatch', { amount: formatTHB(defaultAmountSatang) })}</p>}
+        {warnings.oldSlip && <p role="status" className="text-sm text-expense">{t('slipBeforeTrip')}</p>}
         <Button className="w-full" onClick={submit} disabled={busy}>
           {busy ? t('sending') : t('send')}
         </Button>
@@ -400,11 +473,13 @@ function SendSlipSheet({
 // ── Main ──────────────────────────────────────────────────────────────────────
 export default function TripClient({
   token, title, ledger, seed = null, embedded = false,
-  ownerAccounts, onOwnerAddExpense,
+  ownerAccounts, onOwnerAddExpense, onOwnerEditSplit, tripCreatedAt, status = 'open',
 }: {
   token: string
   title: string
   ledger: Ledger
+  tripCreatedAt: string
+  status?: 'open' | 'closed'
   // When the authenticated owner views their own trip in-app, we seed their
   // participant identity (token comes from the DB, not a join) so they skip the
   // join step and act through the same ledger UI + API routes.
@@ -414,6 +489,7 @@ export default function TripClient({
   // passed (in-app), AddExpenseSheet offers "use a saved QR" instead of upload.
   ownerAccounts?: { id: string; label: string }[]
   onOwnerAddExpense?: (fd: FormData) => Promise<{ error: string }>
+  onOwnerEditSplit?: (expenseId: string, ids: string[]) => Promise<{ error: string }>
 }) {
   const t = useTranslations('trip')
   const router = useRouter()
@@ -422,7 +498,7 @@ export default function TripClient({
 
   useEffect(() => {
     const existing = loadStored(token)
-    const s = existing ?? seed
+    const s = seed ?? existing
     if (!existing && seed) localStorage.setItem(storeKey(token), JSON.stringify(seed))
     setStored(s)
     setHydrated(true)
@@ -501,14 +577,14 @@ export default function TripClient({
           {/* Ledger header + add */}
           <div className="flex items-center justify-between">
             <h2 className="font-semibold">{t('ledgerTitle')}</h2>
-            <AddExpenseSheet
+            {status === 'open' && <AddExpenseSheet
               token={token}
               participantToken={stored!.participantToken}
-              defaultSplit={participants.length}
+              participants={participants}
               onDone={refresh}
               ownerAccounts={ownerAccounts}
               onOwnerAddExpense={onOwnerAddExpense}
-            />
+            />}
           </div>
 
           {expenses.length === 0 ? (
@@ -521,9 +597,7 @@ export default function TripClient({
                 const isPayer = e.payer_participant_id === me.id
                 const share = perHead(e)
                 const expenseSlips = slips.filter((s) => s.expense_id === e.id)
-                const iPaid = expenseSlips.some(
-                  (s) => s.payer_participant_id === me.id && s.confirmed,
-                )
+                const payment = expensePaymentState(e, participants, me.id, slips)
                 return (
                   <section key={e.id} className={cn('space-y-3 py-4', !embedded && 'rounded-xl border px-4 shadow-soft')}>
                       <div className="flex items-start justify-between gap-2">
@@ -540,6 +614,8 @@ export default function TripClient({
                       {isPayer ? (
                         // Payer view: slips received + confirm toggles
                         <div className="space-y-1.5">
+                          {status === 'open' && <EditSplitSheet token={token} participantToken={stored!.participantToken}
+                            expense={e} participants={participants} onDone={refresh} onOwnerEditSplit={onOwnerEditSplit} />}
                           <p className="text-sm font-medium text-muted-foreground">
                             {t('slipsReceived', { count: expenseSlips.length })}
                           </p>
@@ -566,19 +642,24 @@ export default function TripClient({
                             </div>
                           )}
                         </div>
-                      ) : iPaid ? (
+                      ) : payment.status === 'excluded' ? (
+                        <Badge variant="outline">{t('notInSplit')}</Badge>
+                      ) : payment.status === 'pending' ? (
+                        <Badge variant="outline">{t('pendingConfirmation')}</Badge>
+                      ) : payment.status === 'settled' ? (
                         <Badge variant="outline" className="text-income">{t('settledWithYou')}</Badge>
                       ) : (
                         <>
-                          <p className="text-sm tabular-nums text-expense">{t('youOwe', { amount: formatTHB(share) })}</p>
-                          <SendSlipSheet
+                          <p className="text-sm tabular-nums text-expense">{t('youOweRemaining', { amount: formatTHB(payment.remaining) })}</p>
+                          {status === 'open' && <SendSlipSheet
                             token={token}
                             participantToken={stored!.participantToken}
                             expense={e}
                             qrUrl={qrByExpense[e.id]}
-                            defaultAmountSatang={share}
+                            defaultAmountSatang={payment.remaining}
+                            tripCreatedAt={tripCreatedAt}
                             onDone={refresh}
-                          />
+                          />}
                         </>
                       )}
                   </section>

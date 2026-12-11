@@ -5,6 +5,9 @@
 // NEVER import from client code.
 import { createAdminClient } from '@/lib/supabase/admin'
 import { signTripQrUrl } from '@/lib/trip-storage'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Database } from '@/lib/supabase/types'
+import { tripExpenseSplitSchema } from '@/lib/validators/session'
 
 export type TripParticipant = { id: string; nickname: string; is_owner: boolean }
 export type TripExpense = {
@@ -13,6 +16,7 @@ export type TripExpense = {
   title: string
   total_amount_satang: number
   split_among: number
+  split_participant_ids: string[] | null
 }
 export type TripSlip = {
   id: string
@@ -60,7 +64,7 @@ export async function loadTripLedger(sessionId: string): Promise<TripLedger> {
     admin.from('session_participants').select('id, nickname, is_owner')
       .eq('session_id', sessionId).order('created_at'),
     admin.from('session_expenses')
-      .select('id, payer_participant_id, title, total_amount_satang, split_among, qr_image_path')
+      .select('id, payer_participant_id, title, total_amount_satang, split_among, split_participant_ids, qr_image_path')
       .eq('session_id', sessionId).order('created_at'),
     admin.from('session_slips')
       .select('id, expense_id, payer_participant_id, amount_satang, ref_code, paid_at, confirmed')
@@ -82,8 +86,45 @@ export async function loadTripLedger(sessionId: string): Promise<TripLedger> {
       title: e.title,
       total_amount_satang: e.total_amount_satang,
       split_among: e.split_among,
+      split_participant_ids: e.split_participant_ids,
     })),
     slips: (slips ?? []) as TripSlip[],
     qrByExpense,
   }
+}
+
+// Pass the caller's client: authenticated writes retain RLS; anonymous writes
+// use this only after the route has checked the session and participant token.
+export async function validateTripSharers(client: SupabaseClient<Database>, sessionId: string, ids: string[]) {
+  const { data, error } = await client.from('session_participants').select('id')
+    .eq('session_id', sessionId).in('id', ids)
+  if (error) return { error: 'Could not validate participants', status: 500 }
+  if (!data || data.length !== ids.length) return { error: 'Invalid split participants', status: 400 }
+  return null
+}
+
+// The PATCH route delegates its capability-guarded operation here to keep
+// service-role access contained in the existing trip server boundary.
+export async function editTripExpenseSplitForParticipant(sessionId: string, expenseId: string, body: unknown) {
+  const parsed = tripExpenseSplitSchema.safeParse(body)
+  if (!parsed.success) return { error: parsed.error.errors[0].message, status: 400 }
+  const admin = createAdminClient()
+  const { data: session } = await admin.from('payment_sessions').select('id, status, type')
+    .eq('id', sessionId).maybeSingle()
+  if (!session || session.type !== 'trip' || session.status !== 'open') {
+    return { error: 'Session is closed or does not exist', status: 403 }
+  }
+  const participant = await findParticipant(sessionId, parsed.data.participant_token)
+  if (!participant) return { error: 'Not a participant', status: 403 }
+  const { data: expense } = await admin.from('session_expenses').select('id, payer_participant_id')
+    .eq('id', expenseId).eq('session_id', sessionId).maybeSingle()
+  if (!expense) return { error: 'Expense not found', status: 404 }
+  if (expense.payer_participant_id !== participant.id) return { error: 'Not the payer', status: 403 }
+  const ids = parsed.data.split_participant_ids
+  const invalid = await validateTripSharers(admin, sessionId, ids)
+  if (invalid) return invalid
+  const { error } = await admin.from('session_expenses')
+    .update({ split_participant_ids: ids, split_among: ids.length })
+    .eq('id', expenseId).eq('session_id', sessionId).eq('payer_participant_id', participant.id)
+  return error ? { error: 'Could not edit split', status: 500 } : null
 }

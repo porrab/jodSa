@@ -18,11 +18,20 @@ export type JoinInput = z.infer<typeof joinSchema>
 
 // A trip expense someone fronted. The QR image arrives separately (multipart);
 // this validates the JSON-coercible fields only.
+export const splitParticipantIdsSchema = z.array(z.string().uuid().transform((id) => id.toLowerCase()))
+  .transform((ids) => [...new Set(ids)])
+  .pipe(z.array(z.string().uuid()).min(1).max(99))
+
+export const tripExpenseSplitSchema = z.object({
+  participant_token: z.string().min(1).max(64),
+  split_participant_ids: splitParticipantIdsSchema,
+})
+
 export const tripExpenseSchema = z.object({
   participant_token: z.string().min(1).max(64),
   title: z.string().trim().min(1, 'กรุณาใส่ชื่อรายการ').max(120),
   total_amount_satang: z.number().int().positive('จำนวนเงินต้องมากกว่า 0'),
-  split_among: z.number().int().positive('จำนวนคนต้องมากกว่า 0').max(99),
+  split_participant_ids: splitParticipantIdsSchema,
 })
 export type TripExpenseInput = z.infer<typeof tripExpenseSchema>
 

@@ -32,7 +32,7 @@ test.beforeAll(async () => {
   const j = await joinTrip(api, trip.token, 'เอ')
   expect(j.status, 'setup join').toBe(201)
   guestToken = j.participantToken!
-  const e = await addExpense(api, trip.token, guestToken, { title: 'ค่าอาหาร', amountSatang: 90000, split: 3 })
+  const e = await addExpense(api, trip.token, guestToken, { title: 'ค่าอาหาร', amountSatang: 90000, participantIds: [trip.ownerParticipantId, j.participantId!] })
   expect(e.status, 'setup expense').toBe(201)
   expenseId = e.expenseId!
   expect(await sendTripSlip(api, trip.token, { participantToken: guestToken, expenseId, amountSatang: 30000, refCode: 'QATRIP6SETUP' }), 'setup slip').toBe(201)
@@ -66,7 +66,7 @@ test('TRIP-6b a wrong/guessed token is denied with no ledger leak', async ({ bro
   const bad = 'Zq9wrongTokenZq9wrong' // 21 chars, not a real session id
   const api = await apiCtx('198.51.100.11')
   expect((await joinTrip(api, bad, 'เอ')).status, 'join bad token').toBe(403)
-  expect((await addExpense(api, bad, 'whatevertoken', { title: 'x', amountSatang: 100, split: 2 })).status, 'expense bad token').toBe(403)
+  expect((await addExpense(api, bad, 'whatevertoken', { title: 'x', amountSatang: 100, participantIds: [trip.ownerParticipantId] })).status, 'expense bad token').toBe(403)
   expect(await sendTripSlip(api, bad, { participantToken: 'whatevertoken', expenseId: '00000000-0000-0000-0000-000000000000', amountSatang: 100, refCode: null }), 'slip bad token').toBe(403)
   await api.dispose()
 
@@ -83,7 +83,7 @@ test('TRIP-6c a closed trip rejects join / expense / slip (403)', async () => {
   await setTripStatus(trip, 'closed')
   const api = await apiCtx('198.51.100.12')
   expect((await joinTrip(api, trip.token, 'ใหม่')).status, 'join closed').toBe(403)
-  expect((await addExpense(api, trip.token, guestToken, { title: 'x', amountSatang: 100, split: 2 })).status, 'expense closed').toBe(403)
+  expect((await addExpense(api, trip.token, guestToken, { title: 'x', amountSatang: 100, participantIds: [trip.ownerParticipantId] })).status, 'expense closed').toBe(403)
   expect(await sendTripSlip(api, trip.token, { participantToken: guestToken, expenseId, amountSatang: 100, refCode: null }), 'slip closed').toBe(403)
   await api.dispose()
   await setTripStatus(trip, 'open') // restore

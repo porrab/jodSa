@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from 'next/server'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { tripExpenseSchema } from '@/lib/validators/session'
-import { findParticipant } from '@/lib/trip-server'
+import { findParticipant, validateTripSharers } from '@/lib/trip-server'
 import { uploadTripQr, TRIP_QR_MAX_BYTES } from '@/lib/trip-storage'
 
 // Anonymous participant adds an expense they fronted, with their own receiving QR.
@@ -25,7 +25,7 @@ export async function POST(
     participant_token: form.get('participant_token'),
     title: form.get('title'),
     total_amount_satang: Number(form.get('total_amount_satang')),
-    split_among: Number(form.get('split_among')),
+    split_participant_ids: form.getAll('split_participant_ids'),
   })
   if (!parsed.success) {
     return NextResponse.json({ error: parsed.error.errors[0].message }, { status: 400 })
@@ -42,6 +42,10 @@ export async function POST(
   if (!participant) {
     return NextResponse.json({ error: 'Not a participant' }, { status: 403 })
   }
+
+  const ids = parsed.data.split_participant_ids
+  const invalid = await validateTripSharers(admin, token, ids)
+  if (invalid) return NextResponse.json({ error: invalid.error }, { status: invalid.status })
 
   const expenseId = crypto.randomUUID()
   let qrPath: string | null = null
@@ -66,7 +70,8 @@ export async function POST(
     payer_participant_id: participant.id,
     title: parsed.data.title,
     total_amount_satang: parsed.data.total_amount_satang,
-    split_among: parsed.data.split_among,
+    split_among: ids.length,
+    split_participant_ids: ids,
     qr_image_path: qrPath,
   })
   if (error) {

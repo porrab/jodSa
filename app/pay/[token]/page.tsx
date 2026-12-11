@@ -24,7 +24,7 @@ export default async function PayPage({
 
   const { data: session } = await anon
     .from('payment_sessions')
-    .select('id, title, target_amount_satang, account_id, type')
+    .select('id, title, target_amount_satang, account_id, type, created_at')
     .eq('id', token)
     .maybeSingle()
 
@@ -39,7 +39,7 @@ export default async function PayPage({
   // anon policy).
   if (session.type === 'trip') {
     const ledger = await loadTripLedger(token)
-    return <TripClient token={token} title={session.title} ledger={ledger} />
+    return <TripClient token={token} title={session.title} tripCreatedAt={session.created_at} ledger={ledger} />
   }
 
   // Trusted server-only read: the open-session token was just validated via the

@@ -51,6 +51,8 @@
     "checkEmailDesc": "We've sent you a confirmation link"
   },
   "transaction": {
+    "invest": "Invest",
+    "divest": "Withdraw from portfolio",
     "title": "Transactions",
     "income": "Income",
     "expense": "Expense",
@@ -660,6 +662,17 @@
     "recordedSummary": "From slips · Not bank-verified"
   },
   "trip": {
+    "sharedBy": "Who shares this bill",
+    "sharedByHint": "Select at least one person. For a personal bill, select only yourself.",
+    "editSplit": "Edit sharers",
+    "saveSplit": "Save sharers",
+    "splitEdited": "Sharers updated",
+    "splitEditFailed": "Could not update sharers",
+    "notInSplit": "You are not sharing this bill",
+    "pendingConfirmation": "Slip sent, awaiting confirmation",
+    "youOweRemaining": "You still owe {amount}",
+    "slipAmountMismatch": "Amount differs from your remaining share ({amount})",
+    "slipBeforeTrip": "This slip predates the trip",
     "brand": "JodSa — Trip split",
     "notFound": "Trip not found",
     "notFoundHint": "The link may be wrong, or the owner closed the trip",

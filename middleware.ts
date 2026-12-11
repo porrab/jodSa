@@ -2,9 +2,9 @@ import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 import { createRateLimiter } from '@/lib/rate-limit'
 
-// Anonymous trip + collect POST endpoints: slips, join, expenses, confirm.
+// Anonymous trip + collect mutations: slips, join, expenses, confirm, split edits.
 // Captures the session token in group 1 for per-token rate-limit keys.
-const GUEST_POST = /^\/api\/sessions\/([^/]+)\/(?:slips(?:\/[^/]+\/confirm)?|join|expenses)$/
+const GUEST_MUTATION = /^\/api\/sessions\/([^/]+)\/(?:slips(?:\/[^/]+\/confirm)?|join|expenses(?:\/[^/]+)?)$/
 const checkRateLimit = createRateLimiter(10, 60_000)
 const OWNER_API = /^\/api\/v1(?:\/|$)/
 const checkOwnerApiRateLimit = createRateLimiter(60, 60_000)
@@ -23,9 +23,9 @@ export async function middleware(request: NextRequest) {
     return NextResponse.next({ request })
   }
 
-  // Rate-limit anonymous session POSTs by IP + token (RLS cannot rate-limit)
-  if (request.method === 'POST') {
-    const match = request.nextUrl.pathname.match(GUEST_POST)
+  // Rate-limit anonymous session mutations by IP + token (RLS cannot rate-limit)
+  if (request.method === 'POST' || request.method === 'PATCH') {
+    const match = request.nextUrl.pathname.match(GUEST_MUTATION)
     if (match) {
       const ip =
         request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'

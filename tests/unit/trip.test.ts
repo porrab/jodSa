@@ -7,6 +7,8 @@ import {
   perHead,
   computeTripLedger,
   computeTripDebts,
+  expensePaymentState,
+  tripSlipWarnings,
   type Participant,
   type Expense,
   type Slip,
@@ -24,6 +26,7 @@ function expense(over: Partial<Expense> & Pick<Expense, 'total_amount_satang' | 
     title: over.title ?? 'dinner',
     total_amount_satang: over.total_amount_satang,
     split_among: over.split_among,
+    split_participant_ids: over.split_participant_ids ?? null,
   }
 }
 
@@ -64,6 +67,121 @@ describe('perHead', () => {
       const deviation = Math.abs(perHead({ total_amount_satang: total, split_among: n }) * n - total)
       expect(deviation, `total=${total} n=${n}`).toBeLessThanOrEqual(n / 2)
     }
+  })
+})
+
+describe('TRIP-FIX audit regressions', () => {
+  it('A: subtracts both confirmed shares from the amount awaiting reimbursement', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 3 })
+    const slips = [slip({ amount_satang: 4000 }), slip({ payer_participant_id: C.id, amount_satang: 4000 })]
+    expect(computeTripLedger(TRIO, [e], slips).get(A.id)!.owedToThem).toBe(0)
+    expect(computeTripDebts(TRIO, [e], slips)).toEqual([])
+  })
+
+  it('B: a taxi shared by two of four members charges only the selected non-payer', () => {
+    const e = expense({ total_amount_satang: 30000, split_among: 2, split_participant_ids: [A.id, B.id] })
+    const members = [...TRIO, { id: 'pd', nickname: 'D', is_owner: false }]
+    expect(computeTripDebts(members, [e], [])).toEqual([{ fromId: B.id, toId: A.id, amountSatang: 15000 }])
+    expect(computeTripLedger(members, [e], []).get(A.id)!.owedToThem).toBe(15000)
+  })
+
+  it('C: late joiners owe nothing until the payer includes them', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 2, split_participant_ids: [A.id, B.id] })
+    expect(computeTripLedger(TRIO, [e], []).get(C.id)!.owes).toBe(0)
+    const edited = { ...e, split_participant_ids: [A.id, B.id, C.id] }
+    expect(computeTripLedger(TRIO, [edited], []).get(C.id)!.owes).toBe(4000)
+  })
+
+  it('D: a confirmed 10-baht partial payment leaves 30 baht payable', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 3 })
+    const slips = [slip({ amount_satang: 1000 })]
+    expect(expensePaymentState(e, TRIO, B.id, slips)).toMatchObject({ status: 'owes', remaining: 3000 })
+    expect(computeTripLedger(TRIO, [e], slips).get(B.id)).toMatchObject({ owes: 4000, paid: 1000 })
+    expect(computeTripLedger(TRIO, [e], slips).get(A.id)!.owedToThem).toBe(7000)
+  })
+
+  it('E: overpay settles only this bill, never another bill', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 3 })
+    const other = { ...e, id: 'e2' }
+    const slips = [slip({ amount_satang: 10000 })]
+    expect(expensePaymentState(e, TRIO, B.id, slips)).toMatchObject({ status: 'settled', remaining: 0 })
+    expect(computeTripLedger(TRIO, [e, other], slips).get(B.id)).toMatchObject({ owes: 8000, paid: 4000 })
+    expect(computeTripDebts(TRIO, [e, other], slips)).toContainEqual({ fromId: B.id, toId: A.id, amountSatang: 4000 })
+  })
+
+  it('F: pending slips show waiting without reducing confirmed debt', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 3 })
+    const slips = [slip({ amount_satang: 4000, confirmed: false })]
+    expect(expensePaymentState(e, TRIO, B.id, slips)).toMatchObject({ status: 'pending', remaining: 4000 })
+    expect(computeTripLedger(TRIO, [e], slips).get(A.id)!.owedToThem).toBe(8000)
+    expect(computeTripLedger(TRIO, [e], slips).get(B.id)!.paid).toBe(0)
+  })
+
+  it('G: a personal bill charges nobody; legacy split-1 still charges all non-payers', () => {
+    const e = expense({ total_amount_satang: 10000, split_among: 1, split_participant_ids: [A.id] })
+    expect(computeTripDebts(TRIO, [e], [])).toEqual([])
+    expect(computeTripLedger(TRIO, [e], []).get(A.id)!.owedToThem).toBe(0)
+    expect(expensePaymentState(e, TRIO, B.id, [])).toMatchObject({ status: 'excluded' })
+    expect(computeTripLedger(TRIO, [{ ...e, split_participant_ids: null }], []).get(A.id)!.owedToThem).toBe(20000)
+  })
+
+  it('H: explicit splits keep Math.round, even if the legacy headcount differs', () => {
+    const e = expense({ total_amount_satang: 1000, split_among: 99, split_participant_ids: [A.id, B.id, C.id] })
+    expect(perHead(e)).toBe(333)
+    expect(computeTripLedger(TRIO, [e], []).get(A.id)!.owedToThem).toBe(666)
+  })
+
+  it('I: legacy split larger than joined members retains its original divisor', () => {
+    const e = expense({ total_amount_satang: 12000, split_among: 6 })
+    expect(computeTripLedger(TRIO, [e], []).get(A.id)!.owedToThem).toBe(4000)
+    expect(computeTripDebts(TRIO, [e], [])).toHaveLength(2)
+    expect(perHead(e)).toBe(2000)
+  })
+
+  it('J: two-way bills stay gross per payer, with no netting', () => {
+    const e = expense({ total_amount_satang: 8000, split_among: 2, split_participant_ids: [A.id, B.id] })
+    const other = { ...e, id: 'e2', payer_participant_id: B.id }
+    const slips = [slip({ amount_satang: 1000 })]
+    expect(computeTripDebts([A, B], [e, other], slips)).toEqual([
+      { fromId: A.id, toId: B.id, amountSatang: 4000 },
+      { fromId: B.id, toId: A.id, amountSatang: 3000 },
+    ])
+  })
+
+  it('legacy NULL rows still charge late joiners and all non-payers on selective-sized splits', () => {
+    const e = expense({ total_amount_satang: 30000, split_among: 2 })
+    expect(computeTripLedger(TRIO, [e], []).get(C.id)!.owes).toBe(15000)
+    expect(computeTripLedger(TRIO, [e], []).get(A.id)!.owedToThem).toBe(30000)
+  })
+
+  it('ignores unbound slips and slips from someone removed from an explicit split', () => {
+    const e = expense({ total_amount_satang: 8000, split_among: 2, split_participant_ids: [A.id, B.id] })
+    const slips = [slip({ amount_satang: 9000, expense_id: 'another' }), slip({ amount_satang: 4000, payer_participant_id: C.id })]
+    expect(computeTripLedger(TRIO, [e], slips).get(B.id)!.paid).toBe(0)
+    expect(computeTripLedger(TRIO, [e], slips).get(C.id)!.paid).toBe(0)
+    expect(computeTripLedger(TRIO, [e], slips).get(A.id)!.owedToThem).toBe(4000)
+    expect(slips).toHaveLength(2)
+  })
+
+  it('allows a non-payer-only list without charging the payer', () => {
+    const e = expense({ total_amount_satang: 8000, split_among: 1, split_participant_ids: [B.id] })
+    expect(computeTripDebts(TRIO, [e], [])).toEqual([{ fromId: B.id, toId: A.id, amountSatang: 8000 }])
+  })
+})
+
+describe('trip slip warnings (advisory)', () => {
+  it('warns on either underpayment or overpayment, but not an exact remaining payment', () => {
+    for (const amount of [1000, 5000]) expect(tripSlipWarnings(amount, 4000, '', '').amountMismatch).toBe(true)
+    expect(tripSlipWarnings(4000, 4000, '', '').amountMismatch).toBe(false)
+    expect(tripSlipWarnings(null, 4000, '', '').amountMismatch).toBe(false)
+  })
+
+  it('warns strictly more than 24 hours before trip creation, including Bangkok offsets', () => {
+    const created = '2026-12-12T10:00:00+07:00'
+    expect(tripSlipWarnings(4000, 4000, '2026-12-11T09:59:59+07:00', created).oldSlip).toBe(true)
+    expect(tripSlipWarnings(4000, 4000, '2026-12-11T10:00:00+07:00', created).oldSlip).toBe(false)
+    expect(tripSlipWarnings(4000, 4000, '2026-12-12T11:00:00+07:00', created).oldSlip).toBe(false)
+    expect(tripSlipWarnings(4000, 4000, '', created).oldSlip).toBe(false)
   })
 })
 
