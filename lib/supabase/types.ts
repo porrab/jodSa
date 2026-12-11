@@ -3,6 +3,34 @@ export type Json = string | number | boolean | null | { [key: string]: Json | un
 export interface Database {
   public: {
     Tables: {
+      api_tokens: {
+        Row: {
+          id: string
+          user_id: string
+          name: string | null
+          token_hash: string
+          prefix: string | null
+          created_at: string
+          last_used_at: string | null
+          revoked_at: string | null
+        }
+        Insert: {
+          id?: string
+          user_id: string
+          name?: string | null
+          token_hash: string
+          prefix?: string | null
+          created_at?: string
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Update: {
+          name?: string | null
+          last_used_at?: string | null
+          revoked_at?: string | null
+        }
+        Relationships: []
+      }
       push_subscriptions: {
         Row: { id: string; user_id: string; endpoint: string; p256dh: string; auth: string; user_agent: string | null; created_at: string }
         Insert: { id?: string; user_id: string; endpoint: string; p256dh: string; auth: string; user_agent?: string | null; created_at?: string }
@@ -538,6 +566,10 @@ export interface Database {
       account_balances: {
         Args: Record<PropertyKey, never>
         Returns: { account_id: string; balance_satang: number }[]
+      }
+      owner_account_balances: {
+        Args: { p_user_id: string }
+        Returns: { user_id: string; account_id: string; balance_satang: number }[]
       }
       record_buy_with_cash: {
         Args: {

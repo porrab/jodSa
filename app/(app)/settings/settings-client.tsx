@@ -6,6 +6,7 @@ import { useLocale, useTranslations } from 'next-intl'
 import { useTheme } from 'next-themes'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
+import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { Chip } from '@/components/ui/chip'
 import { setLocale, deleteOwnAccount } from '@/app/actions/preferences'
@@ -15,14 +16,53 @@ import CsvExport from '@/components/csv-export'
 import { VisionSettings } from '@/components/vision-settings'
 import { removePushSubscription } from '@/app/actions/notifications'
 import { PushSettings } from '@/components/push-settings'
+import { createApiToken, revokeApiToken } from '@/app/actions/api-tokens'
 
-export default function SettingsClient({ email }: { email: string }) {
+type ApiTokenSummary = {
+  id: string
+  name: string | null
+  prefix: string | null
+  created_at: string
+  last_used_at: string | null
+  revoked_at: string | null
+}
+
+export default function SettingsClient({ email, apiTokens }: { email: string; apiTokens: ApiTokenSummary[] }) {
   const t = useTranslations('settings')
   const locale = useLocale()
   const { theme, setTheme } = useTheme()
   const router = useRouter()
   const [isPending, startTransition] = useTransition()
   const [deleting, setDeleting] = useState(false)
+  const [tokenName, setTokenName] = useState('')
+  const [newToken, setNewToken] = useState('')
+  const [tokenPending, setTokenPending] = useState(false)
+
+  const dateFormatter = new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' })
+
+  async function handleCreateToken() {
+    setTokenPending(true)
+    const result = await createApiToken(tokenName)
+    setTokenPending(false)
+    if (result.error) return toast.error(t('apiTokenError'))
+    setNewToken(result.token)
+    setTokenName('')
+    router.refresh()
+  }
+
+  async function handleRevokeToken(id: string) {
+    setTokenPending(true)
+    const result = await revokeApiToken(id)
+    setTokenPending(false)
+    if (result.error) return toast.error(t('apiTokenError'))
+    toast.success(t('apiTokenRevoked'))
+    router.refresh()
+  }
+
+  async function handleCopyToken() {
+    await navigator.clipboard.writeText(newToken)
+    toast.success(t('apiTokenCopied'))
+  }
 
   function handleLocaleChange(next: string) {
     startTransition(async () => {
@@ -79,6 +119,50 @@ export default function SettingsClient({ email }: { email: string }) {
           <CsvExport />
           <VisionSettings />
           <PushSettings />
+          <div className="space-y-3 py-4">
+            <div>
+              <p className="font-medium">{t('apiTokenTitle')}</p>
+              <p className="text-sm text-muted-foreground">{t('apiTokenDescription')}</p>
+            </div>
+            <div className="flex gap-2">
+              <Input
+                value={tokenName}
+                onChange={(event) => setTokenName(event.target.value)}
+                placeholder={t('apiTokenNamePlaceholder')}
+                maxLength={80}
+              />
+              <Button type="button" size="sm" onClick={handleCreateToken} disabled={tokenPending}>
+                {tokenPending ? t('apiTokenWorking') : t('apiTokenCreate')}
+              </Button>
+            </div>
+            {newToken && (
+              <div className="space-y-2 rounded-md bg-muted p-3">
+                <p className="text-sm font-medium">{t('apiTokenShowOnce')}</p>
+                <code className="block break-all text-sm" data-testid="new-owner-api-token">{newToken}</code>
+                <Button type="button" variant="outline" size="sm" onClick={handleCopyToken}>{t('apiTokenCopy')}</Button>
+              </div>
+            )}
+            {apiTokens.length === 0 ? (
+              <p className="text-sm text-muted-foreground">{t('apiTokenEmpty')}</p>
+            ) : (
+              <ul className="space-y-2">
+                {apiTokens.map((token) => (
+                  <li key={token.id} className="flex items-start justify-between gap-3 rounded-md border border-border p-3 text-sm">
+                    <div>
+                      <p className="font-medium">{token.name || token.prefix || 'jds_…'}</p>
+                      <p className="text-muted-foreground">{token.prefix}… · {t('apiTokenCreatedAt', { date: dateFormatter.format(new Date(token.created_at)) })}</p>
+                      <p className="text-muted-foreground">{token.last_used_at ? t('apiTokenLastUsed', { date: dateFormatter.format(new Date(token.last_used_at)) }) : t('apiTokenNeverUsed')}</p>
+                    </div>
+                    {token.revoked_at ? (
+                      <span className="text-muted-foreground">{t('apiTokenRevoked')}</span>
+                    ) : (
+                      <Button type="button" variant="outline" size="sm" disabled={tokenPending} onClick={() => handleRevokeToken(token.id)}>{t('apiTokenRevoke')}</Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
           <div className="space-y-2 py-4">
             <p className="text-sm text-muted-foreground">{email}</p>
             <div className="space-y-2 bg-blush p-4">

@@ -1,19 +1,21 @@
-import { createClient } from '@/lib/supabase/server'
+import { createClient, getUser } from '@/lib/supabase/server'
 import AccountsClient from './accounts-client'
 import { holdingSymbolsForRows } from '@/lib/holding-symbols'
+import { getAccountBalances } from '@/lib/account-balances'
 
 export default async function AccountsPage({ searchParams }: { searchParams: Promise<{ account?: string }> }) {
   const { account: initialAccountId } = await searchParams
+  const user = await getUser()
+  if (!user) return null
   const supabase = await createClient()
 
   // account_balances aggregates in Postgres (RLS applies) so this page doesn't
   // pull the user's whole transaction history just to sum it.
-  const [{ data: accounts }, { data: balances }, { data: recentTransactions }] = await Promise.all([
-    supabase.from('accounts').select('*').order('created_at'),
-    supabase.rpc('account_balances'),
-    supabase.from('transactions').select('*').order('datetime', { ascending: false }).limit(100),
+  const [{ data: accounts }, balanceByAccount, { data: recentTransactions }] = await Promise.all([
+    supabase.from('accounts').select('*').eq('user_id', user.id).order('created_at'),
+    getAccountBalances(supabase, user.id),
+    supabase.from('transactions').select('*').eq('user_id', user.id).order('datetime', { ascending: false }).limit(100),
   ])
-  const balanceByAccount = new Map((balances ?? []).map((b) => [b.account_id, b.balance_satang]))
 
   const qrPaths = (accounts ?? [])
     .map((a) => a.qr_image_path)

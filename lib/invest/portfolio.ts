@@ -234,6 +234,19 @@ export function getHoldingsTotal(totals: { totalValueMinor: bigint | string }): 
   return totals.totalValueMinor.toString()
 }
 
+/** Shared visibility logic for the UI notes and owner API metadata. */
+export function getPortfolioValuationNotes(totals: {
+  unpricedCount: number
+  excludedCount: number
+}) {
+  return {
+    unpriced_count: totals.unpricedCount,
+    excluded_count: totals.excludedCount,
+    has_unpriced: totals.unpricedCount > 0,
+    has_excluded: totals.excludedCount > 0,
+  }
+}
+
 /** Sum priced/valued-at-cost holdings into portfolio-wide value/cost/P&L. */
 export function computeTotals(rows: ValuedHolding[], displayCurrency: string = DISPLAY_CURRENCY): PortfolioTotals {
   let totalValue = 0n

@@ -6,8 +6,23 @@ import { createRateLimiter } from '@/lib/rate-limit'
 // Captures the session token in group 1 for per-token rate-limit keys.
 const GUEST_POST = /^\/api\/sessions\/([^/]+)\/(?:slips(?:\/[^/]+\/confirm)?|join|expenses)$/
 const checkRateLimit = createRateLimiter(10, 60_000)
+const OWNER_API = /^\/api\/v1(?:\/|$)/
+const checkOwnerApiRateLimit = createRateLimiter(60, 60_000)
 
 export async function middleware(request: NextRequest) {
+  if (OWNER_API.test(request.nextUrl.pathname)) {
+    const ip = request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ?? 'unknown'
+    const bearer = request.headers.get('authorization')?.match(/^Bearer\s+([^\s]+)$/i)?.[1]
+    const key = bearer?.startsWith('jds_') ? bearer.slice(0, 8) : ip
+    if (!checkOwnerApiRateLimit(`owner-api:${key}`)) {
+      return NextResponse.json(
+        { error: 'Too many requests' },
+        { status: 429, headers: { 'Retry-After': '60' } },
+      )
+    }
+    return NextResponse.next({ request })
+  }
+
   // Rate-limit anonymous session POSTs by IP + token (RLS cannot rate-limit)
   if (request.method === 'POST') {
     const match = request.nextUrl.pathname.match(GUEST_POST)

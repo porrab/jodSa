@@ -8,6 +8,8 @@ const legacy = new Set([
   'app/api/sessions/[token]/expenses/route.ts', 'app/api/sessions/[token]/join/route.ts',
   'app/api/sessions/[token]/slips/route.ts', 'app/api/sessions/[token]/slips/[id]/confirm/route.ts',
   'lib/trip-server.ts', 'lib/trip-storage.ts',
+  'lib/api/owner-token.ts', 'app/api/v1/accounts/route.ts',
+  'app/api/v1/holdings/route.ts', 'app/api/v1/budgets/route.ts',
 ])
 function walk(dir: string): string[] { return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => entry.isDirectory() ? walk(path.join(dir, entry.name)) : [path.join(dir, entry.name)]) }
 
